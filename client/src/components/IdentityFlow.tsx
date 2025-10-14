@@ -27,6 +27,7 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
   const [selectedFileSize, setSelectedFileSize] = useState<number>(0);
   const [uploadedSessionId, setUploadedSessionId] = useState<string>('');
   const [faceLivenessDetector, setFaceLivenessDetector] = useState<any>(null);
+  const [isDetectionStarted, setIsDetectionStarted] = useState<boolean>(false);
 
   const canProceed = useMemo(() => {
     if (activeStep === 0) return !!docDataUrl;
@@ -114,13 +115,6 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
       
       setSession(data);
       setActiveStep(2);
-      
-      // Initialize Azure Face Liveness Detector
-      if (data.authToken) {
-        setTimeout(() => {
-          startLivenessDetection(data.authToken!);
-        }, 100);
-      }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Unknown error';
       console.error('❌ Error creating session:', message);
@@ -132,9 +126,14 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
 
   const startLivenessDetection = (authToken: string) => {
     try {
+      setLoading(true);
+      setError(null);
+      
       const container = document.getElementById('liveness-container');
       if (!container) {
         console.error('Liveness container not found');
+        setError('Liveness container not found');
+        setLoading(false);
         return;
       }
 
@@ -152,6 +151,8 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
       detector.start(authToken);
       
       setFaceLivenessDetector(detector);
+      setIsDetectionStarted(true);
+      setLoading(false);
 
       // Listen to analysis complete event
       detector.addEventListener('complete', (event: any) => {
@@ -177,6 +178,7 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
       const message = err instanceof Error ? err.message : 'Unknown error';
       console.error('❌ Error starting liveness detection:', message);
       setError(message);
+      setLoading(false);
     }
   };
 
@@ -266,7 +268,7 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
       {activeStep === 1 && (
         <section className="card">
           <h2>Step 2: Confirm Information</h2>
-          <p>Please confirm the uploaded document is readable. Proceed to liveness check.</p>
+          <p>Please confirm the uploaded document is readable. Click below to get session token.</p>
           {docDataUrl && (
             <div className="preview" style={{ marginTop: 12 }}>
               <img src={docDataUrl} alt="Document preview" />
@@ -280,7 +282,9 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
           </div>
           <div className="actions">
             <button className="btn btn-secondary" onClick={() => setActiveStep(0)}>Back</button>
-            <button className="btn" onClick={createSession} disabled={loading}>{loading ? 'Creating...' : 'Proceed to Liveness'}</button>
+            <button className="btn" onClick={createSession} disabled={loading}>
+              {loading ? 'Creating Session...' : 'Get Session Token'}
+            </button>
           </div>
         </section>
       )}
@@ -288,7 +292,11 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
       {activeStep === 2 && (
         <section className="card">
           <h2>Step 3: Liveness Verification</h2>
-          <p>Please complete the face liveness detection below. Follow the on-screen instructions.</p>
+          <p>
+            {!isDetectionStarted 
+              ? 'Session token obtained. Click "Start Liveness Detection" to begin face verification.'
+              : 'Please complete the face liveness detection below. Follow the on-screen instructions.'}
+          </p>
           
           <div style={{ marginTop: 16, padding: 12, background: '#0a1633', borderRadius: 8, border: '1px solid var(--border)' }}>
             <div className="hint" style={{ marginBottom: 8 }}>
@@ -298,38 +306,53 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
             {session?.authToken && (
               <div className="hint">• Auth Token: {session.authToken.substring(0, 30)}...</div>
             )}
-            <div className="hint">• Status: {result?.status || 'Waiting for verification...'}</div>
+            <div className="hint">• Status: {result?.status || (isDetectionStarted ? 'Detection in progress...' : 'Ready to start')}</div>
             {result?.score !== null && result?.score !== undefined && (
               <div className="hint">• Liveness Score: {result.score}</div>
             )}
           </div>
 
           {/* Azure Face Liveness Detector Container */}
-          <div 
-            id="liveness-container" 
-            style={{ 
-              marginTop: 16, 
-              minHeight: 400,
-              background: '#000',
-              borderRadius: 8,
-              overflow: 'hidden',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}
-          />
+          {isDetectionStarted && (
+            <div 
+              id="liveness-container" 
+              style={{ 
+                marginTop: 16, 
+                minHeight: 400,
+                background: '#000',
+                borderRadius: 8,
+                overflow: 'hidden',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            />
+          )}
           
           <div className="actions">
-            <button className="btn" onClick={() => session?.sessionId && pollResult(session.sessionId)}>
-              Refresh Result
-            </button>
-            {session?.authToken && (
+            {!isDetectionStarted && session?.authToken && (
               <button 
-                className="btn btn-secondary" 
+                className="btn" 
                 onClick={() => session.authToken && startLivenessDetection(session.authToken)}
+                disabled={loading}
               >
-                Restart Detection
+                {loading ? 'Starting...' : 'Start Liveness Detection'}
               </button>
+            )}
+            {isDetectionStarted && (
+              <>
+                <button className="btn" onClick={() => session?.sessionId && pollResult(session.sessionId)}>
+                  Refresh Result
+                </button>
+                {session?.authToken && (
+                  <button 
+                    className="btn btn-secondary" 
+                    onClick={() => session.authToken && startLivenessDetection(session.authToken)}
+                  >
+                    Restart Detection
+                  </button>
+                )}
+              </>
             )}
           </div>
           
@@ -357,6 +380,8 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
               setUploadedSessionId('');
               setSelectedFileName('');
               setSelectedFileSize(0);
+              setIsDetectionStarted(false);
+              setFaceLivenessDetector(null);
             }}>Start Over</button>
           </div>
         </section>
