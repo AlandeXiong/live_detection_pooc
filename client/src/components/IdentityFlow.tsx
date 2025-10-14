@@ -91,7 +91,6 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
         body: JSON.stringify({
           timeoutSeconds: config.timeoutSeconds,
           maxRetries: config.maxRetries,
-          documentPreviewDataUrl: docDataUrl,
           uploadedSessionId: uploadedSessionId
         })
       });

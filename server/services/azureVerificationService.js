@@ -9,7 +9,7 @@ const FACE_APIKEY = process.env.FACE_APIKEY || '';
  * @param {Object} options - Configuration options
  * @returns {Promise<{sessionId: string, redirectUrl: string, authToken: string}>}
  */
-export async function createVerificationSession({ timeoutSeconds = 180, maxRetries = 2, documentPreviewDataUrl }) {
+export async function createVerificationSession({ timeoutSeconds = 180, maxRetries = 2 }) {
   // Generate device correlation ID
   const deviceCorrelationId = uuidv4();
 

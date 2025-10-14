@@ -8,11 +8,10 @@ const __dirname = path.dirname(__filename);
 
 export async function createAzureSessionController(req, res) {
   try {
-    const { timeoutSeconds, maxRetries, documentPreviewDataUrl, uploadedSessionId } = req.body || {};
+    const { timeoutSeconds, maxRetries, uploadedSessionId } = req.body || {};
     const { sessionId, redirectUrl, authToken, deviceCorrelationId } = await createVerificationSession({
       timeoutSeconds,
       maxRetries,
-      documentPreviewDataUrl,
     });
     
     // If uploadedSessionId exists, save session info to corresponding folder
