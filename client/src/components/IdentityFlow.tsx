@@ -25,6 +25,7 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
   const [error, setError] = useState<string | null>(null);
   const [selectedFileName, setSelectedFileName] = useState<string>('');
   const [selectedFileSize, setSelectedFileSize] = useState<number>(0);
+  const [uploadedSessionId, setUploadedSessionId] = useState<string>('');
 
   const canProceed = useMemo(() => {
     if (activeStep === 0) return !!docDataUrl;
@@ -33,14 +34,44 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
     return true;
   }, [activeStep, docDataUrl, session]);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    
     setSelectedFileName(file.name);
     setSelectedFileSize(file.size);
-    const reader = new FileReader();
-    reader.onload = () => setDocDataUrl(String(reader.result));
-    reader.readAsDataURL(file);
+    setLoading(true);
+    setError(null);
+    
+    try {
+      // 为预览读取文件
+      const reader = new FileReader();
+      reader.onload = () => setDocDataUrl(String(reader.result));
+      reader.readAsDataURL(file);
+
+      // 上传文件到服务器
+      const formData = new FormData();
+      formData.append('document', file);
+      
+      const response = await fetch('/api/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      
+      if (!response.ok) {
+        throw new Error('Failed to upload file');
+      }
+      
+      const data = await response.json();
+      setUploadedSessionId(data.sessionId);
+      console.log('File uploaded successfully:', data);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      setError(message);
+      setDocDataUrl(null);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const createSession = async () => {
@@ -53,7 +84,8 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
         body: JSON.stringify({
           timeoutSeconds: config.timeoutSeconds,
           maxRetries: config.maxRetries,
-          documentPreviewDataUrl: docDataUrl
+          documentPreviewDataUrl: docDataUrl,
+          uploadedSessionId: uploadedSessionId
         })
       });
       if (!resp.ok) throw new Error('Failed to create session');
@@ -98,19 +130,30 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
       {activeStep === 0 && (
         <section className="card">
           <h2>Step 1: Upload your ID document</h2>
-          <p>Upload a clear photo of your ID. We will not upload it to server.</p>
+          <p>Upload a clear photo of your ID. The file will be saved on the server.</p>
           <label className="file-upload">
-            <input id="doc-file-input" type="file" accept="image/*" onChange={handleFileChange} />
-            <span className="file-btn">Choose File</span>
+            <input 
+              id="doc-file-input" 
+              type="file" 
+              accept="image/*" 
+              onChange={handleFileChange} 
+              disabled={loading}
+            />
+            <span className="file-btn">{loading ? 'Uploading...' : 'Choose File'}</span>
             <span className="file-name">{selectedFileName || 'No file selected'}</span>
           </label>
+          {uploadedSessionId && (
+            <div className="hint" style={{ marginTop: 8, color: 'var(--success)' }}>
+              ✓ File uploaded successfully (Session: {uploadedSessionId})
+            </div>
+          )}
           {docDataUrl && (
             <div className="preview">
               <img src={docDataUrl} alt="Document preview" />
             </div>
           )}
           <div className="actions">
-            <button className="btn" disabled={!canProceed} onClick={() => setActiveStep(1)}>Next</button>
+            <button className="btn" disabled={!canProceed || loading} onClick={() => setActiveStep(1)}>Next</button>
           </div>
         </section>
       )}
@@ -156,7 +199,15 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
           <h2>Step 4: Result</h2>
           <StatusPanel result={result} />
           <div className="actions">
-            <button className="btn" onClick={() => { setActiveStep(0); setSession(null); setResult(null); }}>Start Over</button>
+            <button className="btn" onClick={() => { 
+              setActiveStep(0); 
+              setSession(null); 
+              setResult(null); 
+              setDocDataUrl(null);
+              setUploadedSessionId('');
+              setSelectedFileName('');
+              setSelectedFileSize(0);
+            }}>Start Over</button>
           </div>
         </section>
       )}
