@@ -10,8 +10,13 @@ const FACE_APIKEY = process.env.FACE_APIKEY || '';
  */
 export async function createVerificationSession({ timeoutSeconds = 180, maxRetries = 2 }) {
   // Validate environment variables
-  if (!FACE_ENDPOINT || !FACE_APIKEY) {
-    throw new Error('FACE_ENDPOINT and FACE_APIKEY must be configured in .env file');
+  console.log('Debug - FACE_ENDPOINT:', FACE_ENDPOINT);
+  console.log('Debug - FACE_APIKEY:', FACE_APIKEY ? '***' + FACE_APIKEY.slice(-4) : '(empty)');
+  
+  if (!FACE_ENDPOINT || !FACE_APIKEY || 
+      FACE_ENDPOINT.includes('YOUR_RESOURCE_NAME') || 
+      FACE_APIKEY.includes('your_azure_face_api_key')) {
+    throw new Error('FACE_ENDPOINT and FACE_APIKEY must be configured in .env file with actual Azure credentials (not placeholder values)');
   }
 
   // Generate device correlation ID

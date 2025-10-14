@@ -10,6 +10,12 @@ import { router as apiRouter } from './routes/api.js';
 
 dotenv.config();
 
+// Debug: Log environment variables on startup
+console.log('Environment variables loaded:');
+console.log('FACE_ENDPOINT:', process.env.FACE_ENDPOINT || '(not set)');
+console.log('FACE_APIKEY:', process.env.FACE_APIKEY ? '***' + process.env.FACE_APIKEY.slice(-4) : '(not set)');
+console.log('PORT:', process.env.PORT || '(not set)');
+
 // Initialize __dirname for ES modules
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
