@@ -77,6 +77,9 @@ export async function createVerificationSession({ timeoutSeconds = 180, maxRetri
  * @returns {Promise<Object>} - Verification result
  */
 export async function getVerificationResult(sessionId) {
+  const FACE_ENDPOINT = process.env.FACE_ENDPOINT || '';
+  const FACE_APIKEY = process.env.FACE_APIKEY || '';
+  
   // Validate environment variables
   if (!FACE_ENDPOINT || !FACE_APIKEY) {
     throw new Error('FACE_ENDPOINT and FACE_APIKEY must be configured in .env file');

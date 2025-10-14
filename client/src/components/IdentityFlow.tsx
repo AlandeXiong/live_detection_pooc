@@ -26,6 +26,7 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
   const [selectedFileName, setSelectedFileName] = useState<string>('');
   const [selectedFileSize, setSelectedFileSize] = useState<number>(0);
   const [uploadedSessionId, setUploadedSessionId] = useState<string>('');
+  const [faceLivenessDetector, setFaceLivenessDetector] = useState<any>(null);
 
   const canProceed = useMemo(() => {
     if (activeStep === 0) return !!docDataUrl;
@@ -113,13 +114,69 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
       
       setSession(data);
       setActiveStep(2);
-      window.open(data.redirectUrl, '_blank');
+      
+      // Initialize Azure Face Liveness Detector
+      if (data.authToken) {
+        setTimeout(() => {
+          startLivenessDetection(data.authToken!);
+        }, 100);
+      }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Unknown error';
       console.error('❌ Error creating session:', message);
       setError(message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const startLivenessDetection = (authToken: string) => {
+    try {
+      const container = document.getElementById('liveness-container');
+      if (!container) {
+        console.error('Liveness container not found');
+        return;
+      }
+
+      // Clear existing detector if any
+      container.innerHTML = '';
+
+      // Create and append the Azure Face Liveness Detector web component
+      const detector = document.createElement('azure-ai-vision-face-ui') as any;
+      container.appendChild(detector);
+      
+      console.log('🎥 Starting Face Liveness Detection...');
+      console.log('Auth Token:', authToken.substring(0, 20) + '...');
+      
+      // Start the liveness detection
+      detector.start(authToken);
+      
+      setFaceLivenessDetector(detector);
+
+      // Listen to analysis complete event
+      detector.addEventListener('complete', (event: any) => {
+        console.log('✅ Liveness detection completed!');
+        console.log('Event details:', event.detail);
+        
+        // Poll for results after completion - use current session from closure
+        const currentSession = session;
+        if (currentSession?.sessionId) {
+          setTimeout(() => {
+            pollResult(currentSession.sessionId);
+          }, 1000);
+        }
+      });
+
+      // Listen to error event
+      detector.addEventListener('error', (event: any) => {
+        console.error('❌ Liveness detection error:', event.detail);
+        setError(`Liveness detection failed: ${event.detail?.message || 'Unknown error'}`);
+      });
+
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      console.error('❌ Error starting liveness detection:', message);
+      setError(message);
     }
   };
 
@@ -157,6 +214,19 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
       return () => clearInterval(id);
     }
   }, [activeStep, session]);
+
+  // Cleanup liveness detector when leaving step 2
+  useEffect(() => {
+    return () => {
+      if (faceLivenessDetector) {
+        try {
+          faceLivenessDetector.stop?.();
+        } catch (e) {
+          console.error('Error stopping liveness detector:', e);
+        }
+      }
+    };
+  }, [faceLivenessDetector]);
 
   return (
     <div className="flow">
@@ -218,7 +288,7 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
       {activeStep === 2 && (
         <section className="card">
           <h2>Step 3: Liveness Verification</h2>
-          <p>We opened Azure verification page in a new tab. Complete the steps there, then return here to see results.</p>
+          <p>Please complete the face liveness detection below. Follow the on-screen instructions.</p>
           
           <div style={{ marginTop: 16, padding: 12, background: '#0a1633', borderRadius: 8, border: '1px solid var(--border)' }}>
             <div className="hint" style={{ marginBottom: 8 }}>
@@ -233,14 +303,32 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
               <div className="hint">• Liveness Score: {result.score}</div>
             )}
           </div>
+
+          {/* Azure Face Liveness Detector Container */}
+          <div 
+            id="liveness-container" 
+            style={{ 
+              marginTop: 16, 
+              minHeight: 400,
+              background: '#000',
+              borderRadius: 8,
+              overflow: 'hidden',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}
+          />
           
           <div className="actions">
             <button className="btn" onClick={() => session?.sessionId && pollResult(session.sessionId)}>
               Refresh Result
             </button>
-            {session?.redirectUrl && (
-              <button className="btn btn-secondary" onClick={() => window.open(session.redirectUrl, '_blank')}>
-                Reopen Verification
+            {session?.authToken && (
+              <button 
+                className="btn btn-secondary" 
+                onClick={() => session.authToken && startLivenessDetection(session.authToken)}
+              >
+                Restart Detection
               </button>
             )}
           </div>
