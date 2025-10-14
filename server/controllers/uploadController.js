@@ -5,15 +5,15 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// 确保 uploads 目录存在
+// Make  uploads Directory if not exists
 const uploadsDir = path.join(__dirname, '../uploads');
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
 /**
- * 处理文件上传
- * 为每个会话创建独立的文件夹
+ * Process document upload
+ * Create a new session directory if not exists
  */
 export async function uploadDocumentController(req, res) {
   try {
@@ -24,21 +24,21 @@ export async function uploadDocumentController(req, res) {
     const sessionId = req.body.sessionId || `session_${Date.now()}`;
     const sessionDir = path.join(uploadsDir, sessionId);
 
-    // 创建会话目录
+    // Create session directory if not exists
     if (!fs.existsSync(sessionDir)) {
       fs.mkdirSync(sessionDir, { recursive: true });
     }
 
-    // 移动文件到会话目录
+    // Move uploaded file to session directory
     const originalName = req.file.originalname;
     const fileExtension = path.extname(originalName);
     const fileName = `document${fileExtension}`;
     const destinationPath = path.join(sessionDir, fileName);
 
-    // 移动临时文件到目标位置
+    // Move the file from temp location to our session directory
     fs.renameSync(req.file.path, destinationPath);
 
-    // 保存元数据
+    // Save metadata
     const metadata = {
       sessionId,
       fileName,
@@ -67,7 +67,7 @@ export async function uploadDocumentController(req, res) {
 }
 
 /**
- * 获取已上传的文件信息
+ * Get uploaded file information by sessionId
  */
 export async function getUploadedFileController(req, res) {
   try {
