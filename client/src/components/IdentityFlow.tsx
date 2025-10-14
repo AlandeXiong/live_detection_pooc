@@ -129,30 +129,32 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
       setLoading(true);
       setError(null);
       
-      const container = document.getElementById('liveness-container');
-      if (!container) {
-        console.error('Liveness container not found');
-        setError('Liveness container not found');
+      // Wait for DOM to be ready
+      setTimeout(() => {
+        const container = document.getElementById('liveness-container');
+        if (!container) {
+          console.error('Liveness container not found');
+          setError('Liveness container not found');
+          setLoading(false);
+          return;
+        }
+
+        // Clear existing detector if any
+        container.innerHTML = '';
+
+        // Create and append the Azure Face Liveness Detector web component
+        const detector = document.createElement('azure-ai-vision-face-ui') as any;
+        container.appendChild(detector);
+        
+        console.log('🎥 Starting Face Liveness Detection...');
+        console.log('Auth Token:', authToken.substring(0, 20) + '...');
+        
+        // Start the liveness detection
+        detector.start(authToken);
+        
+        setFaceLivenessDetector(detector);
+        setIsDetectionStarted(true);
         setLoading(false);
-        return;
-      }
-
-      // Clear existing detector if any
-      container.innerHTML = '';
-
-      // Create and append the Azure Face Liveness Detector web component
-      const detector = document.createElement('azure-ai-vision-face-ui') as any;
-      container.appendChild(detector);
-      
-      console.log('🎥 Starting Face Liveness Detection...');
-      console.log('Auth Token:', authToken.substring(0, 20) + '...');
-      
-      // Start the liveness detection
-      detector.start(authToken);
-      
-      setFaceLivenessDetector(detector);
-      setIsDetectionStarted(true);
-      setLoading(false);
 
       // Listen to analysis complete event
       detector.addEventListener('complete', (event: any) => {
@@ -168,11 +170,12 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
         }
       });
 
-      // Listen to error event
-      detector.addEventListener('error', (event: any) => {
-        console.error('❌ Liveness detection error:', event.detail);
-        setError(`Liveness detection failed: ${event.detail?.message || 'Unknown error'}`);
-      });
+        // Listen to error event
+        detector.addEventListener('error', (event: any) => {
+          console.error('❌ Liveness detection error:', event.detail);
+          setError(`Liveness detection failed: ${event.detail?.message || 'Unknown error'}`);
+        });
+      }, 100);
 
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Unknown error';
@@ -267,8 +270,8 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
 
       {activeStep === 1 && (
         <section className="card">
-          <h2>Step 2: Confirm Information</h2>
-          <p>Please confirm the uploaded document is readable. Click below to get session token.</p>
+          <h2>Step 2: Confirm Information & Liveness Detection</h2>
+          <p>Please confirm the uploaded document is readable. Then get session token and start liveness detection.</p>
           {docDataUrl && (
             <div className="preview" style={{ marginTop: 12 }}>
               <img src={docDataUrl} alt="Document preview" />
@@ -280,39 +283,22 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
               <span> ({(selectedFileSize / 1024).toFixed(1)} KB)</span>
             )}
           </div>
-          <div className="actions">
-            <button className="btn btn-secondary" onClick={() => setActiveStep(0)}>Back</button>
-            <button className="btn" onClick={createSession} disabled={loading}>
-              {loading ? 'Creating Session...' : 'Get Session Token'}
-            </button>
-          </div>
-        </section>
-      )}
 
-      {activeStep === 2 && (
-        <section className="card">
-          <h2>Step 3: Liveness Verification</h2>
-          <p>
-            {!isDetectionStarted 
-              ? 'Session token obtained. Click "Start Liveness Detection" to begin face verification.'
-              : 'Please complete the face liveness detection below. Follow the on-screen instructions.'}
-          </p>
-          
-          <div style={{ marginTop: 16, padding: 12, background: '#0a1633', borderRadius: 8, border: '1px solid var(--border)' }}>
-            <div className="hint" style={{ marginBottom: 8 }}>
-              <strong>Session Information:</strong>
+          {/* Session Information */}
+          {session && (
+            <div style={{ marginTop: 16, padding: 12, background: '#0a1633', borderRadius: 8, border: '1px solid var(--border)' }}>
+              <div className="hint" style={{ marginBottom: 8 }}>
+                <strong>Session Information:</strong>
+              </div>
+              <div className="hint">• Session ID: {session.sessionId}</div>
+              {session.authToken && (
+                <div className="hint">• Auth Token: {session.authToken.substring(0, 30)}...</div>
+              )}
+              <div className="hint" style={{ color: 'var(--success)' }}>✓ Session token obtained successfully</div>
             </div>
-            <div className="hint">• Session ID: {session?.sessionId}</div>
-            {session?.authToken && (
-              <div className="hint">• Auth Token: {session.authToken.substring(0, 30)}...</div>
-            )}
-            <div className="hint">• Status: {result?.status || (isDetectionStarted ? 'Detection in progress...' : 'Ready to start')}</div>
-            {result?.score !== null && result?.score !== undefined && (
-              <div className="hint">• Liveness Score: {result.score}</div>
-            )}
-          </div>
+          )}
 
-          {/* Azure Face Liveness Detector Container */}
+          {/* Liveness Detector Container */}
           {isDetectionStarted && (
             <div 
               id="liveness-container" 
@@ -328,31 +314,77 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
               }}
             />
           )}
+
+          {/* Action Buttons */}
+          <div className="actions">
+            <button className="btn btn-secondary" onClick={() => setActiveStep(0)}>Back</button>
+            <button 
+              className="btn" 
+              onClick={createSession} 
+              disabled={loading || !!session}
+              style={{ opacity: session ? 0.5 : 1 }}
+            >
+              {loading ? 'Creating Session...' : session ? '✓ Token Obtained' : 'Get Session Token'}
+            </button>
+            <button 
+              className="btn" 
+              onClick={() => session?.authToken && startLivenessDetection(session.authToken)}
+              disabled={!session || loading || isDetectionStarted}
+              style={{ opacity: !session || isDetectionStarted ? 0.5 : 1 }}
+            >
+              {loading ? 'Starting...' : isDetectionStarted ? '✓ Detection Started' : 'Start Liveness Detection'}
+            </button>
+          </div>
+
+          {/* Detection Status */}
+          {isDetectionStarted && (
+            <div style={{ marginTop: 16 }}>
+              <div className="hint" style={{ marginBottom: 8 }}>
+                <strong>Detection Status:</strong> In progress...
+              </div>
+              <div className="actions">
+                <button className="btn btn-secondary" onClick={() => session?.authToken && startLivenessDetection(session.authToken)}>
+                  Restart Detection
+                </button>
+                <button className="btn" onClick={() => setActiveStep(2)}>
+                  View Results
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {activeStep === 2 && (
+        <section className="card">
+          <h2>Step 3: Verification Results</h2>
+          <p>View the liveness detection results below.</p>
+          
+          <div style={{ marginTop: 16, padding: 12, background: '#0a1633', borderRadius: 8, border: '1px solid var(--border)' }}>
+            <div className="hint" style={{ marginBottom: 8 }}>
+              <strong>Session Information:</strong>
+            </div>
+            <div className="hint">• Session ID: {session?.sessionId}</div>
+            {session?.authToken && (
+              <div className="hint">• Auth Token: {session.authToken.substring(0, 30)}...</div>
+            )}
+            <div className="hint">• Status: {result?.status || 'Waiting for verification...'}</div>
+            {result?.score !== null && result?.score !== undefined && (
+              <div className="hint">• Liveness Score: {result.score}</div>
+            )}
+          </div>
           
           <div className="actions">
-            {!isDetectionStarted && session?.authToken && (
-              <button 
-                className="btn" 
-                onClick={() => session.authToken && startLivenessDetection(session.authToken)}
-                disabled={loading}
-              >
-                {loading ? 'Starting...' : 'Start Liveness Detection'}
+            <button className="btn btn-secondary" onClick={() => setActiveStep(1)}>
+              Back to Detection
+            </button>
+            <button className="btn" onClick={() => session?.sessionId && pollResult(session.sessionId)}>
+              Refresh Result
+            </button>
+            {result?.status === 'Succeeded' && (
+              <button className="btn" onClick={() => setActiveStep(3)}>
+                View Final Result
               </button>
-            )}
-            {isDetectionStarted && (
-              <>
-                <button className="btn" onClick={() => session?.sessionId && pollResult(session.sessionId)}>
-                  Refresh Result
-                </button>
-                {session?.authToken && (
-                  <button 
-                    className="btn btn-secondary" 
-                    onClick={() => session.authToken && startLivenessDetection(session.authToken)}
-                  >
-                    Restart Detection
-                  </button>
-                )}
-              </>
             )}
           </div>
           

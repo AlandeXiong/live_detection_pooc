@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "concurrently \"npm:server\" \"npm:client\"",
-    "server": "nodemon server/index.js",
+    "server": "nodemon server/index.js --ignore uploads/",
     "client": "vite --config client/vite.config.ts",
     "build": "npm run build:client",
     "build:client": "vite build --config client/vite.config.ts",
