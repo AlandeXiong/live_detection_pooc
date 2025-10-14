@@ -124,12 +124,12 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
     }
   };
 
-  const startLivenessDetection = (authToken: string) => {
-    try {
+  // Add useEffect，isDetectionStarted and session.authToken
+  useEffect(() => {
+    if (isDetectionStarted && session?.authToken) {
       setLoading(true);
       setError(null);
-      
-      // Wait for DOM to be ready
+
       setTimeout(() => {
         const container = document.getElementById('container');
         if (!container) {
@@ -139,31 +139,17 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
           return;
         }
 
-        // Clear existing detector if any
         container.innerHTML = '';
 
-        // Create Azure Face Liveness Detector web component
         const faceLivenessDetector = document.createElement("azure-ai-vision-face-ui") as any;
-        
-        // Append to container
         container.appendChild(faceLivenessDetector);
-        
-        console.log('🎥 Starting Face Liveness Detection...');
-        console.log('Auth Token:', authToken.substring(0, 20) + '...');
-        
-        // Start the liveness detection with session auth token
-        faceLivenessDetector.start(authToken);
-        
+
+        faceLivenessDetector.start(session.authToken);
+
         setFaceLivenessDetector(faceLivenessDetector);
-        setIsDetectionStarted(true);
         setLoading(false);
 
-        // Listen to analysis complete event
         faceLivenessDetector.addEventListener('complete', (event: any) => {
-          console.log('✅ Liveness detection completed!');
-          console.log('Event details:', event.detail);
-          
-          // Poll for results after completion
           const currentSession = session;
           if (currentSession?.sessionId) {
             setTimeout(() => {
@@ -172,19 +158,17 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
           }
         });
 
-        // Listen to error event
         faceLivenessDetector.addEventListener('error', (event: any) => {
-          console.error('❌ Liveness detection error:', event.detail);
           setError(`Liveness detection failed: ${event.detail?.message || 'Unknown error'}`);
         });
       }, 100);
-
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Unknown error';
-      console.error('❌ Error starting liveness detection:', message);
-      setError(message);
-      setLoading(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDetectionStarted, session?.authToken]);
+
+  // 修改 startLivenessDetection 只负责切换状态
+  const startLivenessDetection = () => {
+    setIsDetectionStarted(true);
   };
 
   const pollResult = async (sessionId: string) => {
@@ -330,7 +314,7 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
             </button>
             <button 
               className="btn" 
-              onClick={() => session?.authToken && startLivenessDetection(session.authToken)}
+              onClick={startLivenessDetection}
               disabled={!session || loading || isDetectionStarted}
               style={{ opacity: !session || isDetectionStarted ? 0.5 : 1 }}
             >
