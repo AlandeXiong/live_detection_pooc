@@ -1,6 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { AppConfig } from '../App.tsx';
 
+// Declare custom element for TypeScript
+declare global {
+  namespace JSX {
+    interface IntrinsicElements {
+      'azure-ai-vision-face-ui': any;
+    }
+  }
+}
+
 type SessionInfo = { sessionId: string; redirectUrl: string; authToken?: string } | null;
 type ResultInfo = {
   sessionId: string;
@@ -124,11 +133,14 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
     }
   };
 
-  // Add useEffect，isDetectionStarted and session.authToken
+  // Initialize liveness detection when isDetectionStarted becomes true
   useEffect(() => {
     if (isDetectionStarted && session?.authToken) {
       setLoading(true);
       setError(null);
+
+      console.log('🎥 Initializing Face Liveness Detection...');
+      console.log('Auth Token:', session.authToken.substring(0, 20) + '...');
 
       setTimeout(() => {
         const container = document.getElementById('container');
@@ -139,17 +151,39 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
           return;
         }
 
+        // Clear existing content
         container.innerHTML = '';
 
+        // Create Azure Face Liveness Detector web component
         const faceLivenessDetector = document.createElement("azure-ai-vision-face-ui") as any;
+        
+        // Append to container
         container.appendChild(faceLivenessDetector);
 
-        faceLivenessDetector.start(session.authToken);
+        console.log('Web component created and appended to container');
 
+        // Wait for component to be ready before calling start
+        faceLivenessDetector.addEventListener('ready', () => {
+          console.log('✅ Component is ready, starting liveness detection...');
+          
+          if (typeof faceLivenessDetector.start === 'function') {
+            faceLivenessDetector.start(session.authToken);
+            console.log('🚀 Liveness detection started');
+          } else {
+            console.error('faceLivenessDetector.start is not a function');
+            setError('faceLivenessDetector.start is not a function');
+          }
+          setLoading(false);
+        });
+
+        // Store detector reference
         setFaceLivenessDetector(faceLivenessDetector);
-        setLoading(false);
 
+        // Listen to complete event
         faceLivenessDetector.addEventListener('complete', (event: any) => {
+          console.log('✅ Liveness detection completed!');
+          console.log('Event details:', event.detail);
+          
           const currentSession = session;
           if (currentSession?.sessionId) {
             setTimeout(() => {
@@ -158,7 +192,9 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
           }
         });
 
+        // Listen to error event
         faceLivenessDetector.addEventListener('error', (event: any) => {
+          console.error('❌ Liveness detection error:', event.detail);
           setError(`Liveness detection failed: ${event.detail?.message || 'Unknown error'}`);
         });
       }, 100);
@@ -166,8 +202,9 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDetectionStarted, session?.authToken]);
 
-  // 修改 startLivenessDetection 只负责切换状态
+  // Function to trigger detection start (only sets state)
   const startLivenessDetection = () => {
+    console.log('Starting liveness detection flow...');
     setIsDetectionStarted(true);
   };
 
@@ -329,7 +366,13 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
                 <strong>Detection Status:</strong> In progress...
               </div>
               <div className="actions">
-                <button className="btn btn-secondary" onClick={() => session?.authToken && startLivenessDetection(session.authToken)}>
+                <button 
+                  className="btn btn-secondary" 
+                  onClick={() => {
+                    setIsDetectionStarted(false);
+                    setTimeout(() => setIsDetectionStarted(true), 100);
+                  }}
+                >
                   Restart Detection
                 </button>
                 <button className="btn" onClick={() => setActiveStep(2)}>
