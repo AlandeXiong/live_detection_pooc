@@ -1,54 +1,105 @@
 import axios from 'axios';
 import { v4 as uuidv4 } from 'uuid';
 
-const AZURE_VISION_ENDPOINT = process.env.AZURE_VISION_ENDPOINT || '';
-const AZURE_VISION_KEY = process.env.AZURE_VISION_KEY || '';
+const FACE_ENDPOINT = process.env.FACE_ENDPOINT || '';
+const FACE_APIKEY = process.env.FACE_APIKEY || '';
 
-// This POC assumes Azure provides a verification session creation endpoint
-// that returns a sessionId and a hosted web page URL for users to complete liveness.
-// Replace the below URLs/payloads with the actual Azure service you use.
-
+/**
+ * Create Azure Face API Liveness Session
+ * @param {Object} options - Configuration options
+ * @returns {Promise<{sessionId: string, redirectUrl: string, authToken: string}>}
+ */
 export async function createVerificationSession({ timeoutSeconds = 180, maxRetries = 2, documentPreviewDataUrl }) {
-  const sessionId = uuidv4();
+  // Generate device correlation ID
+  const deviceCorrelationId = uuidv4();
 
-  // In a real integration, call Azure API to create session and obtain a hosted page URL.
-  // Here we simulate by returning a redirect url on Azure hosted experience placeholder.
-  // If you have an actual endpoint, uncomment and configure the axios call below.
+  // Azure Face API Liveness Session creation endpoint
+  const url = `${FACE_ENDPOINT}/face/v1.2/detectLiveness-sessions`;
+  
+  const body = {
+    livenessOperationMode: "PassiveActive",
+    deviceCorrelationId: deviceCorrelationId,
+    enableSessionImage: true
+  };
 
-  // const resp = await axios.post(
-  //   `${AZURE_VISION_ENDPOINT}/verifications/sessions`,
-  //   {
-  //     sessionId,
-  //     timeoutSeconds,
-  //     maxRetries,
-  //     // You might pass metadata; the document image is not uploaded to backend per requirement,
-  //     // we forward a data URL only so Azure hosted page can show preview.
-  //     documentPreviewDataUrl,
-  //   },
-  //   { headers: { 'Ocp-Apim-Subscription-Key': AZURE_VISION_KEY } }
-  // );
-  // const { hostedUrl } = resp.data;
+  const headers = {
+    "Ocp-Apim-Subscription-Key": FACE_APIKEY,
+    "Content-Type": "application/json"
+  };
 
-  const hostedUrl = `${AZURE_VISION_ENDPOINT || 'https://azure.example.com'}/hosted/verify?sid=${sessionId}`;
+  try {
+    const response = await axios.post(url, body, { headers });
+    
+    const { sessionId, authToken } = response.data;
+    
+    console.log("Azure Liveness Session created");
+    console.log("sessionId:", sessionId);
+    console.log("authToken:", authToken);
 
-  return { sessionId, redirectUrl: hostedUrl };
+    // Build redirect URL (client needs sessionId and authToken for liveness detection)
+    // This can return a custom frontend page or use Azure's hosted page
+    const redirectUrl = `${FACE_ENDPOINT}/liveness/verify?sessionId=${sessionId}&authToken=${encodeURIComponent(authToken)}`;
+
+    return { 
+      sessionId, 
+      redirectUrl,
+      authToken,
+      deviceCorrelationId 
+    };
+  } catch (error) {
+    console.error("Failed to create Azure Liveness Session:", error.response?.data || error.message);
+    throw new Error(`Failed to create liveness session: ${error.response?.data?.error?.message || error.message}`);
+  }
 }
 
+/**
+ * Get Azure Face API Liveness Session result
+ * @param {string} sessionId - Session ID
+ * @returns {Promise<Object>} - Verification result
+ */
 export async function getVerificationResult(sessionId) {
-  // In a real integration, query Azure status by sessionId.
-  // const resp = await axios.get(
-  //   `${AZURE_VISION_ENDPOINT}/verifications/sessions/${sessionId}`,
-  //   { headers: { 'Ocp-Apim-Subscription-Key': AZURE_VISION_KEY } }
-  // );
-  // return resp.data;
-
-  // POC: simulate status.
-  return {
-    sessionId,
-    status: 'processing',
-    score: null,
-    reason: 'POC simulated response. Replace with Azure API result.',
+  const url = `${FACE_ENDPOINT}/face/v1.2/detectLiveness-sessions/${sessionId}`;
+  
+  const headers = {
+    "Ocp-Apim-Subscription-Key": FACE_APIKEY,
+    "Content-Type": "application/json"
   };
+
+  try {
+    const response = await axios.get(url, { headers });
+    
+    const data = response.data;
+    
+    console.log("Liveness result fetched for sessionId:", sessionId);
+    console.log("Status:", data.status);
+    
+    // Format return data
+    return {
+      sessionId,
+      status: data.status, // NotStarted, Processing, Succeeded, Failed
+      result: data.result,
+      score: data.result?.livenessScore || null,
+      reason: data.result?.failureReason || null,
+      createdDateTime: data.createdDateTime,
+      sessionExpired: data.sessionExpired,
+      deviceCorrelationId: data.deviceCorrelationId,
+      authTokenTimeToLiveInSeconds: data.authTokenTimeToLiveInSeconds
+    };
+  } catch (error) {
+    console.error("Failed to fetch liveness result:", error.response?.data || error.message);
+    
+    // If 404, session may not have started or doesn't exist
+    if (error.response?.status === 404) {
+      return {
+        sessionId,
+        status: 'NotFound',
+        score: null,
+        reason: 'Session not found or not started yet',
+      };
+    }
+    
+    throw new Error(`Failed to fetch verification result: ${error.response?.data?.error?.message || error.message}`);
+  }
 }
 
 

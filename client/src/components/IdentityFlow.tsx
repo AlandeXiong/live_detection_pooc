@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { AppConfig } from '../App.tsx';
 
-type SessionInfo = { sessionId: string; redirectUrl: string } | null;
+type SessionInfo = { sessionId: string; redirectUrl: string; authToken?: string } | null;
 type ResultInfo = {
   sessionId: string;
   status: 'processing' | 'succeeded' | 'failed' | string;
@@ -44,12 +44,12 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
     setError(null);
     
     try {
-      // 为预览读取文件
+      // Read file for preview
       const reader = new FileReader();
       reader.onload = () => setDocDataUrl(String(reader.result));
       reader.readAsDataURL(file);
 
-      // 上传文件到服务器
+      // Upload file to server
       const formData = new FormData();
       formData.append('document', file);
       
@@ -77,6 +77,13 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
   const createSession = async () => {
     setLoading(true);
     setError(null);
+    console.log('🚀 Creating Azure Liveness Session...');
+    console.log('📋 Configuration:', {
+      timeoutSeconds: config.timeoutSeconds,
+      maxRetries: config.maxRetries,
+      uploadedSessionId: uploadedSessionId
+    });
+    
     try {
       const resp = await fetch('/api/session', {
         method: 'POST',
@@ -88,13 +95,29 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
           uploadedSessionId: uploadedSessionId
         })
       });
-      if (!resp.ok) throw new Error('Failed to create session');
-      const data = (await resp.json()) as { sessionId: string; redirectUrl: string };
+      
+      if (!resp.ok) {
+        const errorData = await resp.json().catch(() => ({}));
+        console.error('❌ Session creation failed:', errorData);
+        throw new Error(errorData.message || 'Failed to create session');
+      }
+      
+      const data = (await resp.json()) as { sessionId: string; redirectUrl: string; authToken?: string };
+      
+      console.log('✅ Session created successfully!');
+      console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+      console.log('📝 Session Details:');
+      console.log('  • Session ID:', data.sessionId);
+      console.log('  • Auth Token:', data.authToken ? data.authToken.substring(0, 20) + '...' : 'N/A');
+      console.log('  • Redirect URL:', data.redirectUrl);
+      console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+      
       setSession(data);
       setActiveStep(2);
       window.open(data.redirectUrl, '_blank');
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Unknown error';
+      console.error('❌ Error creating session:', message);
       setError(message);
     } finally {
       setLoading(false);
@@ -103,15 +126,28 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
 
   const pollResult = async (sessionId: string) => {
     try {
+      console.log('🔄 Polling verification result for session:', sessionId);
       const resp = await fetch(`/api/result/${encodeURIComponent(sessionId)}`);
       if (!resp.ok) throw new Error('Failed to query result');
       const data = (await resp.json()) as NonNullable<ResultInfo>;
+      
+      console.log('📊 Verification Status:', data.status);
+      console.log('📦 Full Result:', data);
+      
       setResult(data);
-      if (data?.status && (data.status === 'succeeded' || data.status === 'failed')) {
+      
+      if (data?.status && (data.status === 'Succeeded' || data.status === 'Failed' || data.status === 'succeeded' || data.status === 'failed')) {
+        console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+        console.log('🎯 Final Verification Result:');
+        console.log('  • Status:', data.status);
+        console.log('  • Score:', data.score);
+        console.log('  • Reason:', data.reason || 'N/A');
+        console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
         setActiveStep(3);
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Unknown error';
+      console.error('❌ Error polling result:', message);
       setError(message);
     }
   };
@@ -184,12 +220,39 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
         <section className="card">
           <h2>Step 3: Liveness Verification</h2>
           <p>We opened Azure verification page in a new tab. Complete the steps there, then return here to see results.</p>
-          <div className="hint">Session ID: {session?.sessionId}</div>
-          <div className="actions">
-            <button className="btn" onClick={() => session?.sessionId && pollResult(session.sessionId)}>Refresh Result</button>
+          
+          <div style={{ marginTop: 16, padding: 12, background: '#0a1633', borderRadius: 8, border: '1px solid var(--border)' }}>
+            <div className="hint" style={{ marginBottom: 8 }}>
+              <strong>Session Information:</strong>
+            </div>
+            <div className="hint">• Session ID: {session?.sessionId}</div>
+            {session?.authToken && (
+              <div className="hint">• Auth Token: {session.authToken.substring(0, 30)}...</div>
+            )}
+            <div className="hint">• Status: {result?.status || 'Waiting for verification...'}</div>
+            {result?.score !== null && result?.score !== undefined && (
+              <div className="hint">• Liveness Score: {result.score}</div>
+            )}
           </div>
+          
+          <div className="actions">
+            <button className="btn" onClick={() => session?.sessionId && pollResult(session.sessionId)}>
+              Refresh Result
+            </button>
+            {session?.redirectUrl && (
+              <button className="btn btn-secondary" onClick={() => window.open(session.redirectUrl, '_blank')}>
+                Reopen Verification
+              </button>
+            )}
+          </div>
+          
           {result && (
-            <pre className="result-json">{JSON.stringify(result, null, 2)}</pre>
+            <div style={{ marginTop: 16 }}>
+              <div className="hint" style={{ marginBottom: 8 }}>
+                <strong>Raw Response:</strong>
+              </div>
+              <pre className="result-json">{JSON.stringify(result, null, 2)}</pre>
+            </div>
           )}
         </section>
       )}
@@ -232,12 +295,49 @@ function ProgressBar({ steps, activeIndex }: { steps: { key: string; title: stri
 
 function StatusPanel({ result }: { result: ResultInfo }) {
   if (!result) return <p>Waiting for result...</p>;
+  
   const status = result.status || 'unknown';
   const score = result.score ?? 'N/A';
+  const isSucceeded = status === 'Succeeded' || status === 'succeeded';
+  const isFailed = status === 'Failed' || status === 'failed';
+  
   return (
-    <div className={`status status-${status}`}>
-      <div className="status-title">Status: {status}</div>
-      <div className="status-score">Score: {score}</div>
+    <div>
+      <div style={{ 
+        padding: 16, 
+        background: isSucceeded ? '#1a4d3a' : isFailed ? '#4d1a1a' : '#1a2a4d', 
+        borderRadius: 8, 
+        border: `1px solid ${isSucceeded ? 'var(--success)' : isFailed ? 'var(--danger)' : 'var(--border)'}`,
+        marginBottom: 16 
+      }}>
+        <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>
+          {isSucceeded ? '✅ Verification Succeeded' : isFailed ? '❌ Verification Failed' : '⏳ ' + status}
+        </div>
+        
+        <div className="hint" style={{ marginBottom: 6 }}>
+          <strong>Session ID:</strong> {result.sessionId}
+        </div>
+        
+        <div className="hint" style={{ marginBottom: 6 }}>
+          <strong>Status:</strong> {status}
+        </div>
+        
+        {score !== 'N/A' && (
+          <div className="hint" style={{ marginBottom: 6 }}>
+            <strong>Liveness Score:</strong> {score}
+          </div>
+        )}
+        
+        {result.reason && (
+          <div className="hint" style={{ marginBottom: 6, color: 'var(--danger)' }}>
+            <strong>Reason:</strong> {result.reason}
+          </div>
+        )}
+      </div>
+      
+      <div className="hint" style={{ marginBottom: 8 }}>
+        <strong>Full Response:</strong>
+      </div>
       <pre className="result-json">{JSON.stringify(result, null, 2)}</pre>
     </div>
   );

@@ -5,11 +5,11 @@ import { upload } from '../middleware/upload.js';
 
 export const router = express.Router();
 
-// 文件上传路由
+// File upload routes
 router.post('/upload', upload.single('document'), uploadDocumentController);
 router.get('/upload/:sessionId', getUploadedFileController);
 
-// 验证会话路由
+// Verification session routes
 router.post('/session', createAzureSessionController);
 router.get('/result/:sessionId', getVerificationResultController);
 

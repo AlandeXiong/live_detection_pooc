@@ -13,3 +13,7 @@ src/test/
 
 # Uploaded files
 server/uploads/
+
+# Environment variables
+# .env
+# .env.local

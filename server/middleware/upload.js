@@ -6,28 +6,28 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// 创建临时上传目录
+// Create temporary upload directory
 const tempUploadDir = path.join(__dirname, '../uploads/temp');
 if (!fs.existsSync(tempUploadDir)) {
   fs.mkdirSync(tempUploadDir, { recursive: true });
 }
 
-// 配置 multer 存储
+// Configure multer storage
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
     cb(null, tempUploadDir);
   },
   filename: function (req, file, cb) {
-    // 生成唯一文件名
+    // Generate unique filename
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
     const fileExtension = path.extname(file.originalname);
     cb(null, 'temp-' + uniqueSuffix + fileExtension);
   }
 });
 
-// 文件过滤器
+// File filter
 const fileFilter = (req, file, cb) => {
-  // 只接受图片文件
+  // Only accept image files
   const allowedMimeTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/bmp'];
   
   if (allowedMimeTypes.includes(file.mimetype)) {
@@ -37,12 +37,12 @@ const fileFilter = (req, file, cb) => {
   }
 };
 
-// 创建 multer 实例
+// Create multer instance
 export const upload = multer({
   storage: storage,
   fileFilter: fileFilter,
   limits: {
-    fileSize: 10 * 1024 * 1024, // 限制文件大小为 10MB
+    fileSize: 10 * 1024 * 1024, // Limit file size to 10MB
   }
 });
 

@@ -9,13 +9,13 @@ const __dirname = path.dirname(__filename);
 export async function createAzureSessionController(req, res) {
   try {
     const { timeoutSeconds, maxRetries, documentPreviewDataUrl, uploadedSessionId } = req.body || {};
-    const { sessionId, redirectUrl } = await createVerificationSession({
+    const { sessionId, redirectUrl, authToken, deviceCorrelationId } = await createVerificationSession({
       timeoutSeconds,
       maxRetries,
       documentPreviewDataUrl,
     });
     
-    // 如果有 uploadedSessionId，保存会话信息到对应的文件夹
+    // If uploadedSessionId exists, save session info to corresponding folder
     if (uploadedSessionId) {
       const uploadsDir = path.join(__dirname, '../uploads');
       const sessionDir = path.join(uploadsDir, uploadedSessionId);
@@ -23,6 +23,8 @@ export async function createAzureSessionController(req, res) {
       if (fs.existsSync(sessionDir)) {
         const sessionInfo = {
           azureSessionId: sessionId,
+          authToken: authToken,
+          deviceCorrelationId: deviceCorrelationId,
           redirectUrl,
           createdAt: new Date().toISOString(),
           timeoutSeconds,
@@ -36,10 +38,13 @@ export async function createAzureSessionController(req, res) {
       }
     }
     
-    res.json({ sessionId, redirectUrl });
+    res.json({ sessionId, redirectUrl, authToken });
   } catch (error) {
     console.error('createAzureSessionController error', error?.response?.data || error.message);
-    res.status(500).json({ message: 'Failed to create verification session' });
+    res.status(500).json({ 
+      message: 'Failed to create verification session',
+      error: error.message 
+    });
   }
 }
 
@@ -48,10 +53,10 @@ export async function getVerificationResultController(req, res) {
     const { sessionId } = req.params;
     const result = await getVerificationResult(sessionId);
     
-    // 尝试将结果保存到对应的上传文件夹（如果存在）
+    // Try to save result to corresponding upload folder (if exists)
     const uploadsDir = path.join(__dirname, '../uploads');
     if (fs.existsSync(uploadsDir)) {
-      // 查找包含此 sessionId 的文件夹
+      // Find folder containing this sessionId
       const folders = fs.readdirSync(uploadsDir).filter(item => {
         const itemPath = path.join(uploadsDir, item);
         if (fs.statSync(itemPath).isDirectory()) {
