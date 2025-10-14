@@ -1,7 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
 
-const FACE_ENDPOINT = process.env.FACE_ENDPOINT || '';
-const FACE_APIKEY = process.env.FACE_APIKEY || '';
 
 /**
  * Create Azure Face API Liveness Session
@@ -9,6 +7,9 @@ const FACE_APIKEY = process.env.FACE_APIKEY || '';
  * @returns {Promise<{sessionId: string, redirectUrl: string, authToken: string}>}
  */
 export async function createVerificationSession({ timeoutSeconds = 180, maxRetries = 2 }) {
+  const FACE_ENDPOINT = process.env.FACE_ENDPOINT || '';
+  const FACE_APIKEY = process.env.FACE_APIKEY || '';
+
   // Validate environment variables
   console.log('Debug - FACE_ENDPOINT:', FACE_ENDPOINT);
   console.log('Debug - FACE_APIKEY:', FACE_APIKEY ? '***' + FACE_APIKEY.slice(-4) : '(empty)');
