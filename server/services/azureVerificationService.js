@@ -1,4 +1,3 @@
-import axios from 'axios';
 import { v4 as uuidv4 } from 'uuid';
 
 const FACE_ENDPOINT = process.env.FACE_ENDPOINT || '';
@@ -10,6 +9,11 @@ const FACE_APIKEY = process.env.FACE_APIKEY || '';
  * @returns {Promise<{sessionId: string, redirectUrl: string, authToken: string}>}
  */
 export async function createVerificationSession({ timeoutSeconds = 180, maxRetries = 2 }) {
+  // Validate environment variables
+  if (!FACE_ENDPOINT || !FACE_APIKEY) {
+    throw new Error('FACE_ENDPOINT and FACE_APIKEY must be configured in .env file');
+  }
+
   // Generate device correlation ID
   const deviceCorrelationId = uuidv4();
 
@@ -28,27 +32,36 @@ export async function createVerificationSession({ timeoutSeconds = 180, maxRetri
   };
 
   try {
-    const response = await axios.post(url, body, { headers });
+    const res = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body)
+    });
+
+    if (!res.ok) {
+      const errorText = await res.text();
+      throw new Error(`${res.status} ${errorText}`);
+    }
+
+    const data = await res.json();
     
-    const { sessionId, authToken } = response.data;
-    
-    console.log("Azure Liveness Session created");
-    console.log("sessionId:", sessionId);
-    console.log("authToken:", authToken);
+    console.log("Session created");
+    console.log("sessionId :", data.sessionId);
+    console.log("authToken :", data.authToken);
 
     // Build redirect URL (client needs sessionId and authToken for liveness detection)
     // This can return a custom frontend page or use Azure's hosted page
-    const redirectUrl = `${FACE_ENDPOINT}/liveness/verify?sessionId=${sessionId}&authToken=${encodeURIComponent(authToken)}`;
+    const redirectUrl = `${FACE_ENDPOINT}/liveness/verify?sessionId=${data.sessionId}&authToken=${encodeURIComponent(data.authToken)}`;
 
     return { 
-      sessionId, 
+      sessionId: data.sessionId, 
       redirectUrl,
-      authToken,
+      authToken: data.authToken,
       deviceCorrelationId 
     };
   } catch (error) {
-    console.error("Failed to create Azure Liveness Session:", error.response?.data || error.message);
-    throw new Error(`Failed to create liveness session: ${error.response?.data?.error?.message || error.message}`);
+    console.error("Failed to create Azure Liveness Session:", error.message);
+    throw new Error(`Failed to create liveness session: ${error.message}`);
   }
 }
 
@@ -58,6 +71,11 @@ export async function createVerificationSession({ timeoutSeconds = 180, maxRetri
  * @returns {Promise<Object>} - Verification result
  */
 export async function getVerificationResult(sessionId) {
+  // Validate environment variables
+  if (!FACE_ENDPOINT || !FACE_APIKEY) {
+    throw new Error('FACE_ENDPOINT and FACE_APIKEY must be configured in .env file');
+  }
+
   const url = `${FACE_ENDPOINT}/face/v1.2/detectLiveness-sessions/${sessionId}`;
   
   const headers = {
@@ -66,9 +84,27 @@ export async function getVerificationResult(sessionId) {
   };
 
   try {
-    const response = await axios.get(url, { headers });
-    
-    const data = response.data;
+    const res = await fetch(url, {
+      method: "GET",
+      headers
+    });
+
+    // If 404, session may not have started or doesn't exist
+    if (res.status === 404) {
+      return {
+        sessionId,
+        status: 'NotFound',
+        score: null,
+        reason: 'Session not found or not started yet',
+      };
+    }
+
+    if (!res.ok) {
+      const errorText = await res.text();
+      throw new Error(`${res.status} ${errorText}`);
+    }
+
+    const data = await res.json();
     
     console.log("Liveness result fetched for sessionId:", sessionId);
     console.log("Status:", data.status);
@@ -86,19 +122,8 @@ export async function getVerificationResult(sessionId) {
       authTokenTimeToLiveInSeconds: data.authTokenTimeToLiveInSeconds
     };
   } catch (error) {
-    console.error("Failed to fetch liveness result:", error.response?.data || error.message);
-    
-    // If 404, session may not have started or doesn't exist
-    if (error.response?.status === 404) {
-      return {
-        sessionId,
-        status: 'NotFound',
-        score: null,
-        reason: 'Session not found or not started yet',
-      };
-    }
-    
-    throw new Error(`Failed to fetch verification result: ${error.response?.data?.error?.message || error.message}`);
+    console.error("Failed to fetch liveness result:", error.message);
+    throw new Error(`Failed to fetch verification result: ${error.message}`);
   }
 }
 
