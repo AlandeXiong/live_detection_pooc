@@ -131,10 +131,10 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
       
       // Wait for DOM to be ready
       setTimeout(() => {
-        const container = document.getElementById('liveness-container');
+        const container = document.getElementById('container');
         if (!container) {
-          console.error('Liveness container not found');
-          setError('Liveness container not found');
+          console.error('Container element not found');
+          setError('Container element not found');
           setLoading(false);
           return;
         }
@@ -142,36 +142,38 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
         // Clear existing detector if any
         container.innerHTML = '';
 
-        // Create and append the Azure Face Liveness Detector web component
-        const detector = document.createElement('azure-ai-vision-face-ui') as any;
-        container.appendChild(detector);
+        // Create Azure Face Liveness Detector web component
+        const faceLivenessDetector = document.createElement("azure-ai-vision-face-ui") as any;
+        
+        // Append to container
+        container.appendChild(faceLivenessDetector);
         
         console.log('🎥 Starting Face Liveness Detection...');
         console.log('Auth Token:', authToken.substring(0, 20) + '...');
         
-        // Start the liveness detection
-        detector.start(authToken);
+        // Start the liveness detection with session auth token
+        faceLivenessDetector.start(authToken);
         
-        setFaceLivenessDetector(detector);
+        setFaceLivenessDetector(faceLivenessDetector);
         setIsDetectionStarted(true);
         setLoading(false);
 
-      // Listen to analysis complete event
-      detector.addEventListener('complete', (event: any) => {
-        console.log('✅ Liveness detection completed!');
-        console.log('Event details:', event.detail);
-        
-        // Poll for results after completion - use current session from closure
-        const currentSession = session;
-        if (currentSession?.sessionId) {
-          setTimeout(() => {
-            pollResult(currentSession.sessionId);
-          }, 1000);
-        }
-      });
+        // Listen to analysis complete event
+        faceLivenessDetector.addEventListener('complete', (event: any) => {
+          console.log('✅ Liveness detection completed!');
+          console.log('Event details:', event.detail);
+          
+          // Poll for results after completion
+          const currentSession = session;
+          if (currentSession?.sessionId) {
+            setTimeout(() => {
+              pollResult(currentSession.sessionId);
+            }, 1000);
+          }
+        });
 
         // Listen to error event
-        detector.addEventListener('error', (event: any) => {
+        faceLivenessDetector.addEventListener('error', (event: any) => {
           console.error('❌ Liveness detection error:', event.detail);
           setError(`Liveness detection failed: ${event.detail?.message || 'Unknown error'}`);
         });
@@ -301,7 +303,7 @@ export default function IdentityFlow({ config }: { config: AppConfig }) {
           {/* Liveness Detector Container */}
           {isDetectionStarted && (
             <div 
-              id="liveness-container" 
+              id="container" 
               style={{ 
                 marginTop: 16, 
                 minHeight: 400,
